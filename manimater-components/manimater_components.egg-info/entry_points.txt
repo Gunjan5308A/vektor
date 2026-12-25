@@ -1,0 +1,3 @@
+[console_scripts]
+manimate-catalog = manimate.catalog:main
+manimate-preview = manimate.preview:main

@@ -1,0 +1,5 @@
+manim<1.0,>=0.19
+pydantic>=2.6
+
+[dev]
+pytest>=8
