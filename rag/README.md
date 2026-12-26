@@ -9,7 +9,7 @@ Install Ollama, then download the models:
 
 ```bash
 ollama pull nomic-embed-text
-ollama pull llama3.2
+ollama pull gemma4:e2b
 ```
 
 Install Python packages:
@@ -56,7 +56,7 @@ python -m rag.main ask "What is this project about?"
 Customize the Ollama base URL and model:
 
 ```python
-rag = RAG(base_url="http://localhost:11434/v1", model="llama3.2")
+rag = RAG(base_url="http://localhost:11434/v1", model="gemma4:e2b")
 ```
 
 ChromaDB is saved in `.chroma/`. To use a different model or base URL, adjust the `RAG` constructor parameters.

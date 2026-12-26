@@ -18,7 +18,7 @@ def main():
     ask = commands.add_parser("ask", help="ask a question")
     ask.add_argument("question")
     ask.add_argument("--db", default=".chroma")
-    ask.add_argument("--model", default="llama3.2")
+    ask.add_argument("--model", default="gemma4:e2b")
     ask.add_argument("--count", type=int, default=4)
 
     args = parser.parse_args()

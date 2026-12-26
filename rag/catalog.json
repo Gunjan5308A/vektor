@@ -1,0 +1,18 @@
+[
+  {
+    "name": "vector_store",
+    "engine": "2d",
+    "description": "ChromaDB vector store for 2d documentation and code examples",
+    "collection": "rag_2d",
+    "embedding_model": "nomic-embed-text",
+    "llm_model": "gemma4:e2b"
+  },
+  {
+    "name": "question_answering",
+    "engine": "2d",
+    "description": "RAG question-answering system using local Ollama models",
+    "collection": "rag_2d",
+    "embedding_model": "nomic-embed-text",
+    "llm_model": "gemma4:e2b"
+  }
+]
