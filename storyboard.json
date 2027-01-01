@@ -1,5 +1,5 @@
 {
-  "title": "Animation: Start with a title screen and an introduction defi...",
+  "title": "Animation: Animation plan:\nStart with a high-level overview: ...",
   "scenes": [
     {
       "component": "title_card",
@@ -7,8 +7,10 @@
         "title": "Neural Networks",
         "subtitle": "How they work"
       },
-      "duration": 3.0,
-      "narration": "Let's explore how neural networks process information."
+      "duration": 3.75,
+      "narration": "Let's explore how neural networks process information.",
+      "audio_path": "/home/good_name/code/vektor/audio/scene_000.mp3",
+      "audio_available": true
     },
     {
       "component": "flowchart",
@@ -20,8 +22,10 @@
         ],
         "title": "Network Architecture"
       },
-      "duration": 3.0,
-      "narration": "Data flows from input through hidden layers to output."
+      "duration": 3.75,
+      "narration": "Data flows from input through hidden layers to output.",
+      "audio_path": "/home/good_name/code/vektor/audio/scene_001.mp3",
+      "audio_available": true
     },
     {
       "component": "neural_network",
@@ -33,8 +37,10 @@
         ],
         "forward_pass": true
       },
-      "duration": 4.0,
-      "narration": "Each neuron processes signals and passes them forward."
+      "duration": 5.0,
+      "narration": "Each neuron processes signals and passes them forward.",
+      "audio_path": "/home/good_name/code/vektor/audio/scene_002.mp3",
+      "audio_available": true
     },
     {
       "component": "callout",
@@ -42,8 +48,10 @@
         "text": "Weights adjust during training to minimize error.",
         "kind": "takeaway"
       },
-      "duration": 2.0,
-      "narration": "The network learns by adjusting its weights."
+      "duration": 2.5,
+      "narration": "The network learns by adjusting its weights.",
+      "audio_path": "/home/good_name/code/vektor/audio/scene_003.mp3",
+      "audio_available": true
     }
   ],
   "total_time": 12.0

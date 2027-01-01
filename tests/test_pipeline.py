@@ -80,10 +80,12 @@ def test_validate_scene_params_wrong_type_replaced():
     assert params["layers"] == [1, 2]
 
 
-def test_storyboard_prompt_contains_variety_rule():
+def test_storyboard_prompt_contains_critical_rules():
     from prompts import storyboard_prompt
-    assert "Variety rule" in storyboard_prompt
-    assert "do not repeat the same component more than twice" in storyboard_prompt
+    assert "CRITICAL RULES" in storyboard_prompt
+    assert "SPECIFIC content" in storyboard_prompt
+    assert "Do NOT use generic placeholders" in storyboard_prompt
+    assert "Do not repeat the same component more than twice" in storyboard_prompt
 
 
 def test_generate_cli_help(capsys):

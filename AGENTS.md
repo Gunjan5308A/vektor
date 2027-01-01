@@ -1,0 +1,100 @@
+# vektor: Agent Quickstart
+
+Compact, verified facts for working in this repo. Anything not listed here can be discovered from the repo's own scripts.
+
+---
+
+## What this repo is
+
+`vektor` is a local AI video-generation pipeline: LLM-planned storyboard → Manim animation render → merged MP4. Ollama (`gemma4:e2b` from `config.py`) is the LLM backend for every step — planner, router, storyboard writer, and code writer.
+
+- **Main entrypoint:** `python generate.py [prompt] [--verbose]`
+  - Runs the full pipeline: plan → route → storyboard → (custom) code → render → TTS → `final_vid.mp4`.
+  - Writes `storyboard.json` and `manimate/generated.py`; copies `scene/final_vid.mp4` → root `final_vid.mp4`.
+  - Default prompt: `"neural network explaining how neural networks work"`.
+- **Render only:** `python -m render.example_render <storyboard.json>` (see `RENDERING_GUIDE.md`).
+
+---
+
+## Agent structure & context control (local-model aware)
+
+`generate.py` runs one LLM backend (Ollama, `gemma4:e2b`). Because it's a local model with a small context window, each sub-agent receives **only** the context it needs for its one task — never the full plan + design docs + component catalog all at once.
+
+**Planner agent** — orchestrator only. Receives the user prompt, decides the route, and delegates to sub-agents. It does not write code or storyboards itself.
+
+```
+User prompt → Planner → delegates → sub-agents → final_vid.mp4
+```
+
+| Sub-agent | Receives | Does NOT receive | Purpose |
+|---|---|---|---|
+| Planner | User prompt only | Design docs, component catalog, plan | Decide route, delegate tasks |
+| Router | Component catalog (names + params only) | Plan, design docs | Decide: existing template vs custom code |
+| Storyboard writer | Plan + component catalog | Design docs | Break plan into scene JSON |
+| Template writer | Component docs + template structure | Full plan, design docs | Write new component/template code |
+| Template filler | Template skeleton + specific params | Full plan, design docs | Fill parameter values into template |
+
+**Context rule:** No sub-agent gets more than its row. The planner passes only the minimal slice needed.
+
+**Implementation:** `generate.py` implements this as a `PlannerAgent` class with five sub-agent tools:
+- `plan_tool(user_prompt)` — plan generation
+- `route_tool(user_prompt)` — route decision (code vs storyboard)
+- `storyboard_tool(plan_text, component_hint)` — storyboard JSON
+- `code_tool(plan_text)` — custom component code
+- `template_filler_tool(template_code, params)` — fill template parameters
+
+The `main()` function delegates to `PlannerAgent.run()`. Each tool function is independently callable and receives only its declared context.
+
+---
+
+## Setup (exact, non-obvious)
+
+| Step | Command | Notes |
+|---|---|---|
+| Install core package | `pip install -e manimater-components/` | Installs the `manimate` package (source lives in `manimater-components/manimate/`), plus Manim. Run from repo root. |
+| Install dev/test deps | `pip install -e "manimater-components/[dev]"` | Adds pytest. |
+| Ollama | `ollama serve` (in another terminal) | Must be reachable at `http://localhost:11434`. Model: `gemma4:e2b` (`config.py` `LLM_MODEL`). `generate.py` auto-starts Ollama if unreachable. |
+| TTS (Linux) | backend `pyttsx3` + `espeak-ng` | Set in `config.py` (`TTS_BACKEND`). Ollama/bolo TTS is macOS-only. |
+
+---
+
+## Configuration
+
+- **`config.py`** is the single source of truth: paths (`ROOT_DIR`, `.chroma`, `storyboard.json`, `scene/`, `final_vid.mp4`), Ollama host/model, video duration limits, TTS settings (`TTS_BACKEND`, `TTS_MODEL`).
+- Edit `config.py` to change behavior across the pipeline. Do not duplicate these values elsewhere.
+
+---
+
+## Package boundaries (important)
+
+- The real `manimate` package source is **`manimater-components/manimate/`** (pip-installed). It provides `registry`, `components`, `ctx`, `theme`, `preview`, `catalog`.
+- Root **`manimate/`** only holds `generated.py` — a pipeline output artifact. **Do not** put components there; `from manimate.registry import get` resolves to the installed package, not root `manimate/`.
+- `manimater-components/` is a separate concern with its own `AGENTS.md`, `CONTRIBUTING.md`, and component dev flow. Root `AGENTS.md` covers the pipeline/render; see `manimater-components/AGENTS.md` for authoring Manim components.
+
+---
+
+## Tests
+
+- `python -m pytest` — run from repo root. **Collects tests from both `tests/` and `manimater-components/tests/`** and has no `-m 'not slow'` filter, so it will run slow Manim render tests too (~8 min).
+- Fast root-only unit tests: `python -m pytest tests/` (`tests/test_pipeline.py` — duration estimation, storyboard JSON parsing, param validation, CLI parsing). These do **not** require Ollama (mocked). Run from repo root so `config.py`/`prompts.py` resolve.
+- Focused: `python -m pytest tests/test_pipeline.py -k <test-name>`.
+- Manimater-components package has its own pytest config (`-m 'not slow'` default, `testpaths=tests`) — run `python -m pytest` from within `manimater-components/` for its suite.
+
+---
+
+## Runtime / operational quirks
+
+- `generate.py` auto-starts `ollama serve` if unreachable; wait for "✅ Ollama is up." before expecting output.
+- `generate.py` overwrites `final_vid.mp4` and `storyboard.json` every run; `manimate/generated.py` is regenerated on the code path.
+- Rendering needs `ffmpeg` + Manim (Cairo/Pango). Quality is set by `RENDER_QUALITY` in `config.py` (`low`/`medium`/`high`).
+- TTS: `pyttsx3` works on Linux without a GPU; `bolo`/`ollama` TTS is macOS/MLX only.
+- Audio is muxed into `final_vid.mp4`: `render/example_render.py` concatenates per-scene MP3s from `audio/` and muxes them with the merged video (ffmpeg `-shortest`). If no TTS audio is available, the video is silent.
+- Committed generated artifacts (`storyboard.json`, `final_vid.mp4`, `scene/*.mp4`, `audio/*.mp3`, `manimate/generated.py`) are regenerated by the pipeline — do not hand-edit them.
+
+---
+
+## Existing instruction sources
+
+- `RENDERING_GUIDE.md` — single-scene and storyboard rendering, ffmpeg merge, troubleshooting.
+- `manimater-components/AGENTS.md` — Manim component authoring flow (separate sub-package).
+- `prompts.py` — the LLM prompt templates used by the pipeline (`workflow_router`, `storyboard_prompt`, `code_writer`, `review`, `explanation_review`).

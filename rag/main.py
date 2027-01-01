@@ -3,6 +3,9 @@
 import argparse
 import json
 
+from pathlib import Path
+
+from config import CHROMA_DIR, LLM_MODEL, RAG_DEFAULT_K
 from .loader import load_documents
 from .rag import RAG
 
@@ -13,13 +16,13 @@ def main():
 
     index = commands.add_parser("index", help="add files to ChromaDB")
     index.add_argument("folder")
-    index.add_argument("--db", default=".chroma")
+    index.add_argument("--db", default=str(CHROMA_DIR))
 
     ask = commands.add_parser("ask", help="ask a question")
     ask.add_argument("question")
-    ask.add_argument("--db", default=".chroma")
-    ask.add_argument("--model", default="gemma4:e2b")
-    ask.add_argument("--count", type=int, default=4)
+    ask.add_argument("--db", default=str(CHROMA_DIR))
+    ask.add_argument("--model", default=LLM_MODEL)
+    ask.add_argument("--count", type=int, default=RAG_DEFAULT_K)
 
     args = parser.parse_args()
 

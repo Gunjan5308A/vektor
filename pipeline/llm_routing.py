@@ -2,17 +2,20 @@ from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
+# Import config values
+from config import OLLAMA_BASE_URL, OLLAMA_API_KEY, LLM_MODEL
+
 class plan(BaseModel):
     engine: str = Field(description="select a engine 2d or 3d for the flow")
     plan: str = Field(description="generate lesson plan from user prompt for an education video")
 
 
-# Use Ollama OpenAI-compatible endpoint with gemma4:e2b model
+# Use Ollama OpenAI-compatible endpoint with configured model
 model = ChatOpenAI(
-    model="gemma4:e2b",
+    model=LLM_MODEL,
     temperature=0,
-    base_url="http://localhost:11434/v1",
-    api_key="ollama",
+    base_url=OLLAMA_BASE_URL,
+    api_key=OLLAMA_API_KEY,
 )
 
 structured_llm = model.with_structured_output(plan, method="json_schema")

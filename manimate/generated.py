@@ -1,56 +1,86 @@
 
-from __future__ import annotations
-
 from manim import *
+from manimate.ctx import Ctx, label
+from manimate import theme
+from manimate.registry import Param as P, component
 
-from ...ctx import Ctx, label
-from ... import theme
-from ...registry import Param as P, component
-
+example = {
+    "num_layers": 3,
+    "nodes_per_layer": 4,
+}
 
 @component(
-    "neural_network",
-    "A neural network visualization with layers and signal flow",
+    "neural_network_viz",
+    "Visualizes a simple layered neural network structure and forward propagation.",
     {
-        "layers": {"type": "integer", "description": "Number of layers (2-5)", "default": 3},
-        "neurons": {"type": "integer", "description": "Neurons per layer", "default": 4},
-        "activation": {"type": "string", "description": "Activation function", "default": "relu"},
+        "num_layers": {"type": "integer", "description": "Number of hidden layers", "default": 3},
+        "nodes_per_layer": {"type": "integer", "description": "Number of nodes per layer", "default": 4},
     },
-    {"layers": 3, "neurons": 4, "activation": "relu"},
-    domain="computer-science",
+    {"num_layers": 3, "nodes_per_layer": 4},
+    domain="general",
 )
-def neural_network(ctx: Ctx, layers: int = 3, neurons: int = 4, activation: str = "relu") -> None:
-    """Visualize a neural network with layers and activation function."""
-    # Create layer groups
-    layer_groups = []
-    for i in range(layers):
-        neurons_group = VGroup(*[
-            Circle(radius=0.4, color=theme.ACCENT, stroke_width=4, fill_color=theme.PANEL, fill_opacity=1)
-            for _ in range(neurons)
-        ]).arrange(DOWN, buff=0.5)
-        layer_groups.append(neurons_group)
+def neural_network_viz(ctx: Ctx, num_layers: int = 3, nodes_per_layer: int = 4) -> None:
+    # Define constants for layout
+    NODE_RADIUS = 0.3
+    LAYER_HEIGHT = 1.5
+    X_SPACING = 2.5
+    Y_SPACING = 2.0
 
-    # Arrange layers horizontally with some spacing
-    layers_arranged = VGroup(*[
-        layer_group.shift((i - (layers - 1) / 2) * 3 * RIGHT)
-        for i, layer_group in enumerate(layer_groups)
-    ])
+    # --- 1. Setup Network Structure ---
+    
+    layers = []
+    for i in range(num_layers):
+        layer_nodes = []
+        for j in range(nodes_per_layer):
+            x_pos = - (nodes_per_layer - 1) / 2 * X_SPACING + j * X_SPACING
+            y_pos = i * Y_SPACING
+            
+            node = Circle(radius=NODE_RADIUS, color=theme.ACCENT, fill_opacity=1)
+            layer_nodes.append(node)
+        layers.append(layer_nodes)
 
-    # Connect neurons between adjacent layers
-    connections = VGroup()
-    for i in range(len(layer_groups) - 1):
-        left_layer = layer_groups[i]
-        right_layer = layer_groups[i + 1]
-        for left_node in left_layer:
-            for right_node in right_layer:
-                connections.add(
-                    Line(left_node.get_right(), right_node.get_left(), 
-                         color=theme.MUTED, stroke_width=2, opacity=0.5)
-                )
+    # Create the network visualization
+    network_group = VGroup()
+    for layer in layers:
+        network_group.add(VGroup(*layer))
 
-    # Animate
-    group = VGroup(*layer_groups, connections)
-    ctx.fit(group)
+    # --- 2. Animate Forward Propagation ---
+    
+    input_data = Dot(radius=0.1, color=theme.GOOD, fill_opacity=1)
+    input_data.move_to([-X_SPACING, 0])
+    
+    # Animate data flow through layers
+    for i in range(num_layers):
+        current_layer = layers[i]
+        
+        # Animate data entering the current layer
+        if i == 0:
+            input_data.animate.move_to(current_layer[0].get_center())
+        else:
+            # Move data from the previous layer's output to the current layer's input
+            prev_layer = layers[i-1]
+            output_node = prev_layer[-1]
+            input_node = current_layer[0]
+            
+            input_data.animate.move_to(output_node.get_center())
+            input_data.animate.move_to(input_node.get_center())
 
-    ctx.play(FadeIn(group), run_time=2.0)
-    ctx.wait(1.0)
+        # Briefly highlight the activity in the current layer
+        current_layer.animate.set_color(theme.GOOD)
+        ctx.wait(0.5)
+        current_layer.animate.set_color(theme.ACCENT)
+
+
+    # Final state: Show the completed structure
+    network_group.set_color(theme.PANEL)
+    
+    # Labeling the structure
+    title = Text(f"Neural Network ({num_layers} Layers)", font_size=30).to_edge(UP)
+    
+    self.play(
+        FadeIn(title, shift=UP),
+        FadeIn(network_group, scale=0.5),
+        run_time=3
+    )
+    
+    ctx.wait(2)

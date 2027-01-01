@@ -2,15 +2,16 @@
 
 from langchain_openai import ChatOpenAI
 
+from config import CHROMA_DIR, LLM_MODEL, OLLAMA_BASE_URL, OLLAMA_API_KEY
 from .vector_store import VectorStore
 
 
 class RAG:
     """Search local documents and ask Ollama for an answer via OpenAI-compatible API."""
 
-    def __init__(self, folder=".chroma", collection="documents", model="gemma4:e2b", base_url="http://localhost:11434/v1"):
+    def __init__(self, folder=CHROMA_DIR, collection="documents", model=LLM_MODEL, base_url=OLLAMA_BASE_URL):
         self.store = VectorStore(folder, engine="2d", collection=collection)
-        self.chat = ChatOpenAI(model=model, temperature=0, base_url=base_url, api_key="ollama")
+        self.chat = ChatOpenAI(model=model, temperature=0, base_url=base_url, api_key=OLLAMA_API_KEY)
 
     SYSTEM_PROMPT = """You are a helpful assistant for answering questions about software documentation and code examples.
 Use the provided context to answer the user's question accurately.

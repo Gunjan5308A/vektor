@@ -17,7 +17,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import shutil
 
+from config import SCENE_DIR, ROOT_DIR, RENDER_QUALITY, RENDER_TIMEOUT
 from manimate.components import load_all
 from manimate.registry import get
 
@@ -26,12 +28,12 @@ QUALITY_FLAGS = {"low": "-ql", "medium": "-qm", "high": "-qh"}
 
 def get_scene_dir() -> Path:
     """Return the ``scene/`` directory path, creating it if needed."""
-    scene_dir = Path("scene")
+    scene_dir = SCENE_DIR
     scene_dir.mkdir(parents=True, exist_ok=True)
     return scene_dir
 
 
-def render_scene(component_name: str, params: dict | None = None, seconds: float = 5.0, quality: str = "low") -> Path | None:
+def render_scene(component_name: str, params: dict | None = None, seconds: float = 5.0, quality: str = RENDER_QUALITY) -> Path | None:
     """Render a single scene and return the MP4 path, or None on failure."""
     load_all()
     comp = get(component_name)
@@ -44,14 +46,14 @@ def render_scene(component_name: str, params: dict | None = None, seconds: float
     media_dir = Path(tempfile.mkdtemp(prefix="manim_example_"))
 
     env = {
-        **{"PYTHONPATH": str(Path(__file__).resolve().parents[1])},
+        **{"PYTHONPATH": str(ROOT_DIR)},
         "PATH": "/usr/bin:/bin",
         "MANIMATER_COMPONENT": component_name,
         "MANIMATER_SECONDS": str(seconds),
         "MANIMATER_PARAMS": json.dumps(params) if params else "",
     }
 
-    preview_script = str(Path(__file__).resolve().parents[1] / "manimater-components" / "manimate" / "preview.py")
+    preview_script = str(ROOT_DIR / "manimater-components" / "manimate" / "preview.py")
 
     cmd = [
         sys.executable, "-m", "manim",
@@ -63,7 +65,7 @@ def render_scene(component_name: str, params: dict | None = None, seconds: float
     ]
 
     try:
-        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=RENDER_TIMEOUT)
         videos = sorted(media_dir.rglob(f"{component_name}.mp4"))
         if proc.returncode != 0 or not videos:
             print(f"❌ Failed to render {component_name}")
@@ -82,7 +84,7 @@ def render_scene(component_name: str, params: dict | None = None, seconds: float
         return None
 
 
-def merge_videos_ffmpeg(input_files: list[Path], output_path: Path = Path("scene/final_vid.mp4")) -> Path:
+def merge_videos_ffmpeg(input_files: list[Path], output_path: Path = SCENE_DIR / "final_vid.mp4") -> Path:
     """Merge MP4 files into a single output using ffmpeg concat filter.
 
     Videos are expected to be under ``scene/``. The merged output is saved
@@ -118,6 +120,66 @@ def merge_videos_ffmpeg(input_files: list[Path], output_path: Path = Path("scene
         raise RuntimeError(f"ffmpeg merge failed: {result.stderr}")
 
     print(f"✅ Merged {len(input_files)} videos into {output_path}")
+    return output_path
+
+
+def concatenate_audio(audio_files: list[Path], output_path: Path) -> Path:
+    """Concatenate MP3 audio files into a single file using ffmpeg concat."""
+    if not audio_files:
+        raise ValueError("No audio files to concatenate.")
+
+    list_file = Path("audio_file_list.txt")
+    with list_file.open("w") as f:
+        for inp in audio_files:
+            abs_path = str(inp.resolve().absolute().as_posix())
+            f.write(f"file '{abs_path}'\n")
+
+    out_str = str(output_path.resolve().absolute().as_posix())
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", str(list_file),
+        "-c", "copy",
+        out_str,
+    ]
+
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    list_file.unlink(missing_ok=True)
+
+    if result.returncode != 0:
+        print(f"❌ ffmpeg audio merge failed:\n{result.stderr}")
+        raise RuntimeError(f"ffmpeg audio merge failed: {result.stderr}")
+
+    print(f"✅ Merged {len(audio_files)} audio files into {output_path}")
+    return output_path
+
+
+def mux_audio_with_video(video_path: Path, audio_path: Path, output_path: Path) -> Path:
+    """Mux an audio track into a video file using ffmpeg.
+
+    Uses ``-shortest`` so the output length matches the shorter of video/audio.
+    """
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i", str(video_path.resolve().absolute().as_posix()),
+        "-i", str(audio_path.resolve().absolute().as_posix()),
+        "-c", "copy",
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-shortest",
+        str(output_path.resolve().absolute().as_posix()),
+    ]
+
+    result = subprocess.run(cmd, capture_output=True, text=True)
+
+    if result.returncode != 0:
+        print(f"❌ ffmpeg mux failed:\n{result.stderr}")
+        raise RuntimeError(f"ffmpeg mux failed: {result.stderr}")
+
+    print(f"✅ Muxed audio into {output_path}")
     return output_path
 
 
@@ -167,12 +229,27 @@ def main(argv: list[str] | None = None) -> int:
     # Merge all rendered videos into scene/final_vid.mp4
     output = Path("scene/final_vid.mp4")
     merge_videos_ffmpeg(rendered_files, output)
+
+    # Mux per-scene TTS audio into the final video if available
+    audio_files = []
+    for scene_def in scenes:
+        audio_path = scene_def.get("audio_path")
+        if audio_path and Path(audio_path).exists():
+            audio_files.append(Path(audio_path))
+
+    if audio_files:
+        temp_audio = Path("scene/_final_audio.mp3")
+        concatenate_audio(audio_files, temp_audio)
+        muxed = Path("scene/final_vid_with_audio.mp4")
+        mux_audio_with_video(output, temp_audio, muxed)
+        shutil.move(str(muxed), str(output))
+        temp_audio.unlink(missing_ok=True)
+
     print(f"\n🎉 Done! Final video at: {output.resolve()}")
 
     # Also create a copy in the root for convenience (optional)
     root_final = Path("final_vid.mp4")
     if not root_final.exists():
-        import shutil
         if output.exists():
             shutil.copyfile(output, root_final)
             print(f"📌 Also copied to root: {root_final}")
