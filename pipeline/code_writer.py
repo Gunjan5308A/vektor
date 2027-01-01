@@ -17,6 +17,8 @@ from config import (
     OLLAMA_API_KEY,
     LLM_MODEL,
     WORDS_PER_MINUTE,
+    ROOT_DIR,
+    GENERATED_CODE_PATH,
 )
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -134,14 +136,19 @@ def write_custom_component(code: str, component_name: str) -> Path:
     Returns:
         The path to the written file.
     """
-    gen_path = Path("manimate/generated.py")
+    gen_path = GENERATED_CODE_PATH
     gen_path.parent.mkdir(parents=True, exist_ok=True)
-    # Append accumulated custom component code instead of overwriting, so
-    # previously registered components are not lost.
+    # Remove any existing block for this component name to avoid duplicates,
+    # then append the new block. This prevents stale broken code from
+    # accumulating across retries.
     component_block = "\n" + code.strip() + "\n"
     if gen_path.exists():
-        with gen_path.open("a") as f:
-            f.write(component_block)
+        existing = gen_path.read_text()
+        # Remove any previous @component block with the same name.
+        pattern = rf'\n@component\(\s*"{re.escape(component_name)}"[\s\S]*?(?=\n@component\(|\nfrom manim|\Z)'
+        existing = re.sub(pattern, '', existing)
+        existing = existing.rstrip() + "\n"
+        gen_path.write_text(existing + component_block)
     else:
         gen_path.write_text(component_block)
     # Register the module so it can be imported by the renderer
@@ -362,6 +369,7 @@ def _fallback_result() -> dict:
     return {
         "template": _FALLBACK_CODE,
         "docs": _FALLBACK_DOCS,
+        "component_name": "neural_network",
         "review_passed": False,
         "render_passed": False,
     }

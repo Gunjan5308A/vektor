@@ -145,10 +145,10 @@ def route_tool(user_prompt: str) -> str:
 
     route_input = f"""User wants to animate: {user_prompt}
 
-Available components:
+Available components (use these if possible — only route to "code" if NO existing component can handle the request):
 {component_list}
 
-Decide: should this use an existing component from the list above, or does it need a custom component?"""
+Decide: should this use an existing component from the list above ("storyboard"), or does it need a custom component ("code")? If any existing component can visualize the request, choose "storyboard"."""
 
     route_response = route_chain.invoke({"text": route_input})
     route = str(route_response.content).strip().lower()
@@ -360,7 +360,12 @@ def code_tool(plan_text: str) -> dict:
     Receives: plan + component docs. NOT full design docs.
     Returns: code result dict {template, docs, component_name, ...}.
     """
-    return code_writer_llm_with_render(plan_text)
+    result = code_writer_llm_with_render(plan_text)
+    # If rendering failed, log a clear warning but still return the result
+    # so the caller can decide what to do.
+    if not result.get("render_passed"):
+        print(f"   ⚠️  Code generation render failed: {result.get('render_error', 'unknown error')}")
+    return result
 
 
 # ---------------------------------------------------------------------------
