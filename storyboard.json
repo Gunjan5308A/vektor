@@ -1,58 +1,41 @@
 {
-  "title": "Animation: Animation plan:\nStart with a high-level overview: ...",
+  "title": "Animation",
   "scenes": [
     {
       "component": "title_card",
       "params": {
-        "title": "Neural Networks",
-        "subtitle": "How they work"
+        "title": "Neural Networks: The Basics",
+        "subtitle": "Interconnected Nodes and Layers"
       },
-      "duration": 3.75,
-      "narration": "Let's explore how neural networks process information.",
+      "duration": 4.0,
+      "narration": "A neural network is fundamentally a system of interconnected nodes, or neurons, organized into distinct layers.",
       "audio_path": "/home/good_name/code/vektor/audio/scene_000.mp3",
       "audio_available": true
     },
     {
-      "component": "flowchart",
+      "component": "forward_propagation_flow",
       "params": {
-        "steps": [
-          "Input",
-          "Hidden Layer",
-          "Output"
-        ],
-        "title": "Network Architecture"
+        "input_data": "Colored dots/signals",
+        "weights": "Lines/Adjustable sliders",
+        "process": "Data enters input, weights multiply inputs, resulting in output"
       },
-      "duration": 3.75,
-      "narration": "Data flows from input through hidden layers to output.",
+      "duration": 8.0,
+      "narration": "During forward propagation, data enters the input layer, and weights in the hidden layers multiply the inputs to produce the final output.",
       "audio_path": "/home/good_name/code/vektor/audio/scene_001.mp3",
       "audio_available": true
     },
     {
-      "component": "neural_network",
+      "component": "color_square_animation",
       "params": {
-        "layers": [
-          4,
-          8,
-          4
-        ],
-        "forward_pass": true
+        "signal": "Error signal",
+        "action": "Weights adjust",
+        "concept": "Backpropagation"
       },
-      "duration": 5.0,
-      "narration": "Each neuron processes signals and passes them forward.",
+      "duration": 7.0,
+      "narration": "Training involves a backward flow of an error signal, which triggers backpropagation to subtly adjust the weights in the previous layers.",
       "audio_path": "/home/good_name/code/vektor/audio/scene_002.mp3",
-      "audio_available": true
-    },
-    {
-      "component": "callout",
-      "params": {
-        "text": "Weights adjust during training to minimize error.",
-        "kind": "takeaway"
-      },
-      "duration": 2.5,
-      "narration": "The network learns by adjusting its weights.",
-      "audio_path": "/home/good_name/code/vektor/audio/scene_003.mp3",
       "audio_available": true
     }
   ],
-  "total_time": 12.0
+  "total_time": 19.0
 }

@@ -136,7 +136,14 @@ def write_custom_component(code: str, component_name: str) -> Path:
     """
     gen_path = Path("manimate/generated.py")
     gen_path.parent.mkdir(parents=True, exist_ok=True)
-    gen_path.write_text("\n" + code.strip() + "\n")
+    # Append accumulated custom component code instead of overwriting, so
+    # previously registered components are not lost.
+    component_block = "\n" + code.strip() + "\n"
+    if gen_path.exists():
+        with gen_path.open("a") as f:
+            f.write(component_block)
+    else:
+        gen_path.write_text(component_block)
     # Register the module so it can be imported by the renderer
     module_name = "manimate.generated"
     if module_name in sys.modules:

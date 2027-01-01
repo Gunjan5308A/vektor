@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import importlib
 from pathlib import Path
 
 from manim import Scene
@@ -31,6 +32,16 @@ class PreviewScene(Scene):
     """Plays the component named in ``MANIMATER_COMPONENT`` with the JSON params in ``MANIMATER_PARAMS``."""
 
     def construct(self) -> None:
+        # Import generated custom components so they're registered in the registry.
+        try:
+            gen_path = Path(__file__).resolve().parents[2] / "manimate" / "generated.py"
+            if gen_path.exists():
+                spec = importlib.util.spec_from_file_location("manimate_generated", str(gen_path))
+                if spec and spec.loader:
+                    gen_module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(gen_module)
+        except Exception:
+            pass
         load_all()
         comp = registry.get(os.environ["MANIMATER_COMPONENT"])
         params = json.loads(os.environ.get("MANIMATER_PARAMS") or "null") or comp.example

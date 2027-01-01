@@ -225,11 +225,28 @@ def _regenerate_storyboard_with_strict_instructions(
 
 def storyboard_tool(plan_text: str, component_hint: str | None = None) -> dict:
     """Sub-agent: storyboard writer.
-    Receives: plan + component catalog. NOT design docs.
+    Receives: plan + component catalog + video-structure guidance. NOT design docs.
     Returns: storyboard dict {title, scenes, total_time}.
     """
     reload_component_params()
-    storyboard = generate_storyboard_custom(plan_text, component_hint=component_hint)
+
+    # Part A: Enrich context with video-structure guidance so the LLM breaks the
+    # plan into multiple meaningful scenes instead of a single title card.
+    structure_guidance = (
+        "\n\nVIDEO STRUCTURE GUIDANCE:\n"
+        "Break the plan into 4-6 scenes following this structure:\n"
+        "  1. Overview/Title — introduce the topic and what the viewer will learn.\n"
+        "  2. Key Concept 1 — explain the first main concept with specific details.\n"
+        "  3. Key Concept 2 — explain the second main concept with specific details.\n"
+        "  4. Process/Flow — show how things work step by step.\n"
+        "  5. Summary/Takeaway — conclude with the key takeaway.\n"
+        "Each scene must use SPECIFIC content from the plan (real names, numbers, formulas).\n"
+        "Do NOT use generic placeholders like 'Item 1', 'Item 2', 'placeholder'.\n"
+        "Ensure total duration is reasonable (15-45 seconds).\n"
+    )
+    enriched_plan = plan_text + structure_guidance
+
+    storyboard = generate_storyboard_custom(enriched_plan, component_hint=component_hint)
 
     # Validate scenes use actual plan content, not generic placeholders.
     is_generic, issues = _scenes_are_generic(storyboard)
@@ -288,6 +305,52 @@ def storyboard_tool(plan_text: str, component_hint: str | None = None) -> dict:
                 "scenes": explanation_validated,
                 "total_time": sum(s["duration"] for s in explanation_validated),
             }
+
+    # Part B: Ensure minimum scene count so the video isn't just a title card.
+    min_scenes = 3
+    if len(storyboard.get("scenes", [])) < min_scenes:
+        existing_scenes = storyboard.get("scenes", [])
+        existing_titles = [s.get("component", "") for s in existing_scenes]
+        expansion_prompt = (
+            f"The user asked: '{plan_text}'\n\n"
+            f"The current storyboard only has {len(existing_scenes)} scene(s): {existing_titles}.\n"
+            f"Add more scenes to reach at least {min_scenes} scenes total. "
+            f"Do NOT repeat components already used unless necessary. "
+            f"Each new scene must use SPECIFIC content from the plan.\n"
+            f"Output VALID JSON only with a full 'scenes' array (existing + new scenes).\n"
+        )
+        for _ in range(3):  # max 3 expansion attempts
+            expansion_response = _call_llm(storyboard_prompt, expansion_prompt)
+            expansion_data = _parse_storyboard_json(expansion_response)
+            expansion_scenes = expansion_data.get("scenes", [])
+            expansion_validated = []
+            for scene in expansion_scenes:
+                if not isinstance(scene, dict):
+                    continue
+                if all(k in scene for k in ("component", "params", "duration", "narration")):
+                    corrected_params, had_missing = _validate_scene_params(
+                        scene["component"], scene.get("params", {})
+                    )
+                    if had_missing or _has_placeholder_params(corrected_params):
+                        continue
+                    duration = float(scene["duration"])
+                    narration = scene["narration"]
+                    estimated = _estimate_duration(narration)
+                    if duration == 3.0 and narration.strip():
+                        duration = estimated
+                    expansion_validated.append({
+                        "component": scene["component"],
+                        "params": corrected_params,
+                        "duration": duration,
+                        "narration": narration,
+                    })
+            if expansion_validated and len(expansion_validated) >= min_scenes:
+                storyboard = {
+                    "title": expansion_data.get("title", storyboard.get("title", "Animation")),
+                    "scenes": expansion_validated,
+                    "total_time": sum(s["duration"] for s in expansion_validated),
+                }
+                break
 
     return storyboard
 
@@ -452,10 +515,11 @@ class PlannerAgent:
         if total_duration < min_duration:
             if self.verbose:
                 print(f"⚠️  Video too short ({total_duration:.1f}s). Extending to {min_duration}s...")
-            scale = min_duration / total_duration
-            for s in storyboard.get("scenes", []):
-                s["duration"] = min(s.get("duration", 3.0) * scale, 8.0)
-            total_duration = sum(s.get("duration", 3.0) for s in storyboard.get("scenes", []))
+            if total_duration > 0:
+                scale = min_duration / total_duration
+                for s in storyboard.get("scenes", []):
+                    s["duration"] = s.get("duration", 3.0) * scale
+                total_duration = sum(s.get("duration", 3.0) for s in storyboard.get("scenes", []))
             if total_duration > max_duration:
                 scenes_sorted = sorted(
                     storyboard.get("scenes", []),
@@ -497,7 +561,7 @@ class PlannerAgent:
                     print(f"   💻 [planner] calling code_tool for custom component: {comp_name}")
                 code_result = code_tool(scene_desc)
                 example_match = re.search(
-                    r'\{\s*"example"\s*:\s*(\{.*?\})\s*\}',
+                    r'example\s*=\s*(\{.*?\})',
                     code_result["template"],
                     re.DOTALL,
                 )
@@ -509,6 +573,12 @@ class PlannerAgent:
                         pass
                 for s in storyboard["scenes"]:
                     if s.get("component") == comp_name:
+                        # Update scene to use the actual registered component name
+                        # (the LLM may name it differently in @component vs storyboard).
+                        actual_name = code_result.get("component_name", comp_name)
+                        if self.verbose:
+                            print(f"      🔗 Updating scene '{comp_name}' -> '{actual_name}'")
+                        s["component"] = actual_name
                         s["params"] = example_params if example_params else s.get("params", {})
                 if self.verbose:
                     print(f"   ✅ Component '{comp_name}' registered "

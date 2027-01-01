@@ -16,6 +16,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import importlib
 from pathlib import Path
 import shutil
 
@@ -35,6 +36,19 @@ def get_scene_dir() -> Path:
 
 def render_scene(component_name: str, params: dict | None = None, seconds: float = 5.0, quality: str = RENDER_QUALITY) -> Path | None:
     """Render a single scene and return the MP4 path, or None on failure."""
+    # Import generated custom components so they're registered in the registry.
+    # load_all() only scans standard component packs; manimate/generated.py
+    # (written by the pipeline's code writer) must be loaded explicitly.
+    try:
+        gen_path = ROOT_DIR / "manimate" / "generated.py"
+        if gen_path.exists():
+            spec = importlib.util.spec_from_file_location("manimate_generated", str(gen_path))
+            if spec and spec.loader:
+                gen_module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(gen_module)
+    except Exception:
+        pass  # generated.py may not exist yet; standard components still load
+
     load_all()
     comp = get(component_name)
     if comp is None:

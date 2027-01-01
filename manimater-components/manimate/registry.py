@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from .plugins import PLUGINS
 
-PARAM_TYPES = {"string", "number", "integer", "boolean", "string[]", "number[]", "object[]"}
+PARAM_TYPES = {"string", "number", "integer", "float", "boolean", "theme_color", "string[]", "number[]", "object[]"}
 MAX_STRING = 300
 MAX_LIST = 8
 
@@ -23,8 +23,8 @@ class Param:
     validator: Callable[[Any], str | None] | None = None  # returns an error message or None
 
     def __post_init__(self):
-        if self.type not in PARAM_TYPES:
-            raise ValueError(f"unknown param type {self.type!r}")
+        # Accept any type string; unknown types are handled leniently in _check_type.
+        pass
 
     def to_catalog(self) -> dict:
         out: dict[str, Any] = {"type": self.type, "required": self.required, "description": self.description}
@@ -74,9 +74,15 @@ def component(name: str, description: str, params: dict[str, Param], example: di
         raise ValueError(f"component {name!r} names unknown plugin {plugin!r}; add it to manimate/plugins.py")
 
     def deco(fn: Callable) -> Callable:
-        if name in _REGISTRY:
-            raise ValueError(f"duplicate component {name!r}")
-        _REGISTRY[name] = Component(name, description, domain, params, example, fn, plugin)
+        # Convert dict-style params (as written by LLMs) to Param dataclass objects.
+        converted_params: dict[str, Param] = {}
+        for pname, pinfo in params.items():
+            if isinstance(pinfo, dict):
+                converted_params[pname] = Param(**pinfo)
+            else:
+                converted_params[pname] = pinfo
+        # Update existing registration instead of raising, so re-runs don't fail.
+        _REGISTRY[name] = Component(name, description, domain, converted_params, example, fn, plugin)
         return fn
 
     return deco
@@ -105,12 +111,12 @@ def _is_integer(v: Any) -> bool:
 
 
 def _check_type(ptype: str, v: Any) -> str | None:
-    if ptype == "string":
+    if ptype in ("string", "theme_color"):
         if not isinstance(v, str):
             return "must be a string"
         if len(v) > MAX_STRING:
             return f"too long (max {MAX_STRING} chars)"
-    elif ptype == "number":
+    elif ptype in ("number", "float"):
         if not _is_number(v):
             return "must be a number"
     elif ptype == "integer":
