@@ -404,6 +404,108 @@ def _scenes_are_generic(storyboard: dict) -> tuple[bool, list[str]]:
 
 
 # ---------------------------------------------------------------------------
+# Design principles for educational animation review
+# ---------------------------------------------------------------------------
+
+DESIGN_PRINCIPLES = """
+DESIGN PRINCIPLES FOR EDUCATIONAL ANIMATIONS:
+
+1. Teaches, doesn't just label: Each scene's narration must explain a concept,
+   not just name it. Use complete sentences that teach something specific.
+2. Uses actual plan content: Every param and narration must use real names,
+   numbers, formulas, and concepts from the user's plan. No generic placeholders
+   like "Item 1", "Item 2", "example", "placeholder", "content here".
+3. Logical flow: Scenes should follow a clear structure — overview → key concepts
+   → process/flow → summary/takeaway. The viewer should follow step by step.
+4. Visual clarity: Use theme colors consistently (theme.ACCENT, theme.GOOD,
+   theme.MUTED, theme.PANEL, theme.FG). No hex colors. Clean layout, proper spacing.
+5. Educational pacing: Total video length 15-45 seconds. Each scene should have
+   sufficient duration for the viewer to absorb the content.
+6. Component appropriateness: Use the right component for each concept. Don't
+   force complex ideas into title_card when flowchart/equation would be clearer.
+7. Accessibility: Text readable, colors with sufficient contrast, animations
+   not too rapid to follow.
+8. Single responsibility: Each scene teaches ONE concept clearly.
+"""
+
+
+def review_tool(
+    artifact_type: str,
+    artifact: str | dict,
+    plan_text: str,
+    design_principles: str = DESIGN_PRINCIPLES,
+) -> dict:
+    """Sub-agent: design reviewer.
+
+    Receives: artifact (code or storyboard) + plan + design principles.
+    Returns: {passed: bool, feedback: str}.
+    """
+    if artifact_type == "code":
+        system_prompt = """You are a design reviewer for educational animations. Review the provided Manim component code against the design principles below.
+
+DESIGN PRINCIPLES:
+{design_principles}
+
+PLAN (context for what the code should teach):
+{plan_text}
+
+CODE TO REVIEW:
+{artifact}
+
+Check for these design issues:
+- Does the code teach the concept clearly, or just show visuals without explanation?
+- Does it use actual plan content (real names, numbers, formulas) or generic placeholders?
+- Is the visual structure logical and easy to follow?
+- Are theme colors used consistently (no hex colors)?
+- Is the pacing appropriate (not too fast, not too slow)?
+- Is the component appropriate for the concept being taught?
+- Is the code clean, well-structured, and follows the @component pattern?
+
+Output format: PASS if all design checks pass; otherwise FAIL followed by a bulleted list of specific design issues found. No markdown fences."""
+
+        user_prompt = f"Review this code against the design principles:\n\n{artifact}"
+
+    elif artifact_type == "storyboard":
+        system_prompt = """You are a design reviewer for educational animations. Review the provided storyboard against the design principles below.
+
+DESIGN PRINCIPLES:
+{design_principles}
+
+PLAN (context for what the storyboard should teach):
+{plan_text}
+
+STORYBOARD TO REVIEW:
+{artifact}
+
+Check for these design issues:
+- Does each scene's narration actually explain a concept, not just label it?
+- Do scenes use actual plan content (real names, numbers, formulas) or generic placeholders?
+- Is the scene structure logical (overview → concepts → process → summary)?
+- Is total duration reasonable (15-45 seconds)?
+- Are narrations complete sentences that teach something?
+- Is each scene teaching one concept clearly?
+- Are components appropriate for what they're teaching?
+
+Output format: PASS if all design checks pass; otherwise FAIL followed by a bulleted list of specific design issues found. No markdown fences."""
+
+        user_prompt = f"Review this storyboard against the design principles:\n\n{json.dumps(artifact, indent=2)}"
+
+    else:
+        return {"passed": False, "feedback": f"Unknown artifact type: {artifact_type}"}
+
+    full_prompt = system_prompt.format(
+        design_principles=design_principles,
+        plan_text=plan_text,
+        artifact=artifact if isinstance(artifact, str) else json.dumps(artifact, indent=2),
+    )
+
+    response = _call_llm(full_prompt, user_prompt)
+    passed = response.strip().upper().startswith("PASS")
+
+    return {"passed": passed, "feedback": response}
+
+
+# ---------------------------------------------------------------------------
 # Planner agent — orchestrator only
 # ---------------------------------------------------------------------------
 
@@ -475,12 +577,60 @@ class PlannerAgent:
             if self.verbose:
                 print("🎬 [planner] calling storyboard_tool ...")
             storyboard = storyboard_tool(plan_text)
+
+            # Review storyboard against design principles.
+            if self.verbose:
+                print("🔍 [planner] calling review_tool (storyboard) ...")
+            review = review_tool("storyboard", storyboard, plan_text)
+            if self.verbose:
+                print(f"   review passed={review['passed']}")
+            if not review["passed"]:
+                if self.verbose:
+                    print(f"   📋 Review feedback: {review['feedback'][:200]}...")
+                for round_num in range(3):
+                    regen_prompt = (
+                        f"The previous storyboard failed design review. Feedback:\n"
+                        f"{review['feedback']}\n\n"
+                        f"Please regenerate the storyboard fixing all the design issues "
+                        f"mentioned above.\n\nPlan: {plan_text}"
+                    )
+                    storyboard = generate_storyboard_custom(regen_prompt)
+                    review = review_tool("storyboard", storyboard, plan_text)
+                    if self.verbose:
+                        print(f"   review round {round_num + 1} passed={review['passed']}")
+                    if review["passed"]:
+                        break
+
         else:
             # Code path — custom component not in catalog.
             if self.verbose:
                 print("💻 [planner] calling code_tool ...")
             code_result = code_tool(plan_text)
             component_name = code_result.get("component_name", "component")
+
+            # Review custom component code against design principles.
+            if self.verbose:
+                print("🔍 [planner] calling review_tool (code) ...")
+            review = review_tool("code", code_result["template"], plan_text)
+            if self.verbose:
+                print(f"   review passed={review['passed']}")
+            if not review["passed"]:
+                if self.verbose:
+                    print(f"   📋 Review feedback: {review['feedback'][:200]}...")
+                for round_num in range(3):
+                    regen_prompt = (
+                        f"The previous code failed design review. Feedback:\n"
+                        f"{review['feedback']}\n\n"
+                        f"Please regenerate the code fixing all the design issues "
+                        f"mentioned above.\n\nPlan: {plan_text}"
+                    )
+                    code_result = code_writer_llm_with_render(regen_prompt)
+                    component_name = code_result.get("component_name", component_name)
+                    review = review_tool("code", code_result["template"], plan_text)
+                    if self.verbose:
+                        print(f"   review round {round_num + 1} passed={review['passed']}")
+                    if review["passed"]:
+                        break
 
             docs = code_result.get("docs", "")
             if docs:
@@ -499,6 +649,29 @@ class PlannerAgent:
                 plan_text + "\n\n" + docs,
                 component_hint=component_name,
             )
+
+            # Review storyboard against design principles.
+            if self.verbose:
+                print("🔍 [planner] calling review_tool (storyboard) ...")
+            review = review_tool("storyboard", storyboard, plan_text)
+            if self.verbose:
+                print(f"   review passed={review['passed']}")
+            if not review["passed"]:
+                if self.verbose:
+                    print(f"   📋 Review feedback: {review['feedback'][:200]}...")
+                for round_num in range(3):
+                    regen_prompt = (
+                        f"The previous storyboard failed design review. Feedback:\n"
+                        f"{review['feedback']}\n\n"
+                        f"Please regenerate the storyboard fixing all the design issues "
+                        f"mentioned above.\n\nPlan: {plan_text}\n\nDocs: {docs}"
+                    )
+                    storyboard = generate_storyboard_custom(regen_prompt, component_hint=component_name)
+                    review = review_tool("storyboard", storyboard, plan_text)
+                    if self.verbose:
+                        print(f"   review round {round_num + 1} passed={review['passed']}")
+                    if review["passed"]:
+                        break
 
         # 4. Write storyboard.json.
         if storyboard is None:

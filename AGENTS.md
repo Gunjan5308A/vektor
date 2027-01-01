@@ -31,19 +31,36 @@ User prompt → Planner → delegates → sub-agents → final_vid.mp4
 | Planner | User prompt only | Design docs, component catalog, plan | Decide route, delegate tasks |
 | Router | Component catalog (names + params only) | Plan, design docs | Decide: existing template vs custom code |
 | Storyboard writer | Plan + component catalog | Design docs | Break plan into scene JSON |
-| Template writer | Component docs + template structure | Full plan, design docs | Write new component/template code |
-| Template filler | Template skeleton + specific params | Full plan, design docs | Fill parameter values into template |
+| Code writer | Plan + component docs | Full plan, design docs | Write new component code |
+| Reviewer | Artifact (code/storyboard) + plan + design principles | — | Review against design principles, PASS/FAIL + feedback |
 
 **Context rule:** No sub-agent gets more than its row. The planner passes only the minimal slice needed.
 
-**Implementation:** `generate.py` implements this as a `PlannerAgent` class with five sub-agent tools:
+**Implementation:** `generate.py` implements this as a `PlannerAgent` class with sub-agent tools:
 - `plan_tool(user_prompt)` — plan generation
 - `route_tool(user_prompt)` — route decision (code vs storyboard)
 - `storyboard_tool(plan_text, component_hint)` — storyboard JSON
 - `code_tool(plan_text)` — custom component code
-- `template_filler_tool(template_code, params)` — fill template parameters
+- `review_tool(artifact_type, artifact, plan_text)` — design review (PASS/FAIL + feedback)
 
 The `main()` function delegates to `PlannerAgent.run()`. Each tool function is independently callable and receives only its declared context.
+
+---
+
+## Design review loop
+
+After generating a storyboard or custom component code, the planner calls `review_tool` to check it against the design principles below. If review fails, the artifact is regenerated with the review feedback as context (up to 3 rounds).
+
+**Design principles** (from `DESIGN_PRINCIPLES` in `generate.py`):
+
+1. **Teaches, doesn't just label:** Each scene's narration must explain a concept, not just name it.
+2. **Uses actual plan content:** Every param and narration uses real names, numbers, formulas from the plan — no generic placeholders.
+3. **Logical flow:** Scenes follow overview → key concepts → process/flow → summary/takeaway.
+4. **Visual clarity:** Theme colors only (no hex). Clean layout, proper spacing.
+5. **Educational pacing:** Total video 15-45 seconds. Each scene has sufficient duration.
+6. **Component appropriateness:** Right component for each concept.
+7. **Accessibility:** Readable text, sufficient contrast, animations not too rapid.
+8. **Single responsibility:** Each scene teaches ONE concept clearly.
 
 ---
 
