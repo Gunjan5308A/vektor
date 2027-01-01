@@ -37,7 +37,7 @@ LLM_MODEL = "gemma4:e2b"
 # Video settings
 # ---------------------------------------------------------------------------
 VIDEO_MIN_DURATION = 15.0
-VIDEO_MAX_DURATION = 45.0
+VIDEO_MAX_DURATION = 300.0
 WORDS_PER_MINUTE = 150
 RENDER_QUALITY = "low"  # low, medium, high
 RENDER_TIMEOUT = 120  # seconds
