@@ -54,7 +54,10 @@ The `main()` function delegates to `PlannerAgent.run()`. Each tool function is i
 | Install core package | `pip install -e manimater-components/` | Installs the `manimate` package (source lives in `manimater-components/manimate/`), plus Manim. Run from repo root. |
 | Install dev/test deps | `pip install -e "manimater-components/[dev]"` | Adds pytest. |
 | Ollama | `ollama serve` (in another terminal) | Must be reachable at `http://localhost:11434`. Model: `gemma4:e2b` (`config.py` `LLM_MODEL`). `generate.py` auto-starts Ollama if unreachable. |
-| TTS (Linux) | backend `pyttsx3` + `espeak-ng` | Set in `config.py` (`TTS_BACKEND`). Ollama/bolo TTS is macOS-only. |
+| TTS (Linux) | backend `kokoro` (recommended) | Set `TTS_BACKEND="kokoro"` in `config.py`. Install: `pip install kokoro-onnx soundfile`. Download model+voice from kokoro-onnx repo. Set `KOKORO_MODEL_PATH` and `KOKORO_VOICE_PATH` in `config.py`. |
+| TTS (Linux, fallback) | backend `pyttsx3` + `espeak-ng` | Set `TTS_BACKEND="pyttsx3"` in `config.py`. Lower quality but works without extra models. |
+| TTS (macOS) | backend `ollama` | macOS/Apple Silicon only (MLX phonon). |
+| TTS (Linux + GPU) | backend `bolo` | Requires NVIDIA CUDA. `python3 -m bolo pull parler-tts-tiny-v1`. |
 
 ---
 

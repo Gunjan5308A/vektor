@@ -48,14 +48,25 @@ RENDER_TIMEOUT = 120  # seconds
 # Ollama's native TTS (phonon) is macOS/Apple Silicon only (MLX).
 # For Linux + NVIDIA GPU, use bolo-speech models via plugin:torch engine.
 # Pull a model with: python3 -m bolo pull parler-tts-tiny-v1
-# Available TTS models: parler-tts-tiny-v1, f5-tts-v1-base, spark-tts-0.5b, kokoro-v1.0-mlx
+# Available bolo models: parler-tts-tiny-v1, f5-tts-v1-base, spark-tts-0.5b, kokoro-v1.0-mlx
+#
+# For better quality Linux TTS without GPU, use kokoro (onnx) backend.
+# Install: pip install kokoro-onnx soundfile
+# Download a voice: https://github.com/nazarialice/kokoro-onnx (e.g., voices/bf_alice.onnx)
+# Set KOKORO_MODEL_PATH and KOKORO_VOICE_PATH in config.py or environment.
 #
 # For immediate Linux TTS without GPU, use pyttsx3 backend (uses espeak-ng):
 TTS_ENABLED = True
-TTS_MODEL = "parler-tts-tiny-v1"   # bolo-speech model name (if using bolo backend)
-TTS_VOICE = None                   # model-dependent (e.g., "default", "alloy", "jon")
+TTS_MODEL = "kokoro"                   # kokoro | parler-tts-tiny-v1 | f5-tts-v1-base | spark-tts-0.5b
+TTS_VOICE = None                       # model-dependent (e.g., "default", "alloy", "jon")
 TTS_OUTPUT_DIR = AUDIO_DIR
-TTS_BACKEND = "pyttsx3"            # "ollama" | "bolo" | "pyttsx3" - pyttsx3 works on Linux + espeak-ng
+TTS_BACKEND = "kokoro"                 # "ollama" | "bolo" | "pyttsx3" | "kokoro"
+
+# Kokoro-specific settings (only used when TTS_BACKEND == "kokoro")
+KOKORO_MODEL_PATH = None               # Path to kokoro-v1.0.onnx (download from kokoro-onnx repo)
+KOKORO_VOICE_PATH = None               # Path to voice .bin/.pt file
+KOKORO_SPEED = 1.0                     # Speech speed multiplier (0.5 - 2.0)
+KOKORO_LANG = "en-us"                  # Language code (en-us, en-gb, es, fr, ja, zh, etc.)
 
 # ---------------------------------------------------------------------------
 # Pipeline settings

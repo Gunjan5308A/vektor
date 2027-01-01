@@ -2,12 +2,14 @@
 TTS (text-to-speech) module for the vektor pipeline.
 
 Supports multiple backends:
-1. **Ollama** (`SYS_PROMPT`): macOS only - phonon model
+1. **Ollama** (`ollama`): macOS only - phonon model
 2. **bolo-speech** (`bolo`): Linux + NVIDIA CUDA via plugin:torch engine
 3. **pyttsx3** (`pyttsx3`): Cross-platform, uses espeak-ng on Linux (no GPU needed)
+4. **kokoro-onnx** (`kokoro`): High-quality local TTS, works on Linux without GPU.
+   Requires: pip install kokoro-onnx soundfile
+   Download model + voice from: https://github.com/nazarialice/kokoro-onnx
 
 Set TTS_ENABLED=True, TTS_BACKEND, and TTS_MODEL in config.py.
-Pull a bolo-speech model with: python3 -m bolo pull parler-tts-tiny-v1
 """
 
 from __future__ import annotations
@@ -24,6 +26,10 @@ from config import (
     OLLAMA_BASE_URL,
     OLLAMA_API_KEY,
     TTS_BACKEND,
+    KOKORO_MODEL_PATH,
+    KOKORO_VOICE_PATH,
+    KOKORO_SPEED,
+    KOKORO_LANG,
 )
 
 try:
@@ -47,6 +53,7 @@ class TTSClient:
         self.enabled = TTS_ENABLED and TTS_MODEL is not None
         self.backend = TTS_BACKEND
         self._client = None
+        self._kokoro = None
 
         if self.enabled:
             TTS_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -69,6 +76,8 @@ class TTSClient:
                 except ImportError:
                     self.enabled = False
                     print("⚠️  TTS enabled (pyttsx3 backend) but pyttsx3 not installed")
+            elif self.backend == "kokoro":
+                self._init_kokoro()
 
     def _check_bolo_server(self) -> None:
         """Check if the bolo-speech server is running."""
@@ -115,6 +124,8 @@ class TTSClient:
                 return self._synthesize_bolo(text, output_path, voice)
             elif self.backend == "pyttsx3":
                 return self._synthesize_pyttsx3(text, output_path, voice)
+            elif self.backend == "kokoro":
+                return self._synthesize_kokoro(text, output_path, voice)
         except Exception as exc:  # pragma: no cover - TTS errors are non-fatal
             print(f"⚠️  TTS synthesis failed: {exc}")
             return None
@@ -159,6 +170,72 @@ class TTSClient:
         engine.save_to_file(text, str(output_path))
         engine.runAndWait()
         return output_path
+
+    def _init_kokoro(self) -> None:
+        """Initialize kokoro-onnx TTS backend."""
+        try:
+            from kokoro import KModel  # type: ignore
+        except ImportError:
+            self.enabled = False
+            print(
+                "⚠️  TTS enabled (kokoro backend) but kokoro-onnx not installed.\n"
+                "   Install with: pip install kokoro-onnx soundfile\n"
+                "   Download model from: https://github.com/nazarialice/kokoro-onnx"
+            )
+            return
+
+        model_path = KOKORO_MODEL_PATH
+        voice_path = KOKORO_VOICE_PATH
+
+        if not model_path or not Path(model_path).exists():
+            self.enabled = False
+            print(
+                "⚠️  TTS enabled (kokoro backend) but KOKORO_MODEL_PATH not set or file missing.\n"
+                f"   Set KOKORO_MODEL_PATH in config.py to a kokoro-v1.0.onnx file.\n"
+                "   Download from: https://github.com/nazarialice/kokoro-onnx/releases"
+            )
+            return
+
+        if not voice_path or not Path(voice_path).exists():
+            self.enabled = False
+            print(
+                "⚠️  TTS enabled (kokoro backend) but KOKORO_VOICE_PATH not set or file missing.\n"
+                f"   Set KOKORO_VOICE_PATH in config.py to a voice .bin/.pt file.\n"
+                "   Download from: https://github.com/nazarialice/kokoro-onnx/tree/main/voices"
+            )
+            return
+
+        try:
+            self._kokoro = KModel(model_path, voice_path)
+            print(f"✅ Kokoro TTS initialized: model={model_path}, voice={voice_path}")
+        except Exception as exc:
+            self.enabled = False
+            print(f"⚠️  TTS kokoro backend failed to initialize: {exc}")
+
+    def _synthesize_kokoro(self, text: str, output_path: Path, voice: str | None) -> Path | None:
+        """Synthesize using kokoro-onnx (high-quality local TTS, works on Linux without GPU)."""
+        if self._kokoro is None:
+            return None
+
+        try:
+            import soundfile as sf  # type: ignore
+        except ImportError:
+            print("⚠️  kokoro backend requires soundfile: pip install soundfile")
+            return None
+
+        try:
+            # kokoro-onnx KModel.generate returns (audio_array, sample_rate)
+            audio, sample_rate = self._kokoro.generate(
+                text,
+                voice=voice or TTS_VOICE or "default",
+                speed=KOKORO_SPEED,
+                lang=KOKORO_LANG,
+            )
+            sf.write(str(output_path), audio, sample_rate)
+            return output_path
+        except Exception as exc:  # pragma: no cover - TTS errors are non-fatal
+            print(f"⚠️  kokoro synthesis failed: {exc}")
+            return None
 
     def synthesize_scenes(self, scenes: list[dict]) -> list[dict]:
         """Add an ``audio_path`` field to each scene dict with synthesized audio.
