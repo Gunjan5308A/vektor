@@ -172,45 +172,56 @@ class TTSClient:
         return output_path
 
     def _init_kokoro(self) -> None:
-        """Initialize kokoro-onnx TTS backend."""
+        """Initialize kokoro-onnx TTS backend, falling back to pyttsx3 if unavailable."""
         try:
             from kokoro import KModel  # type: ignore
         except ImportError:
-            self.enabled = False
             print(
-                "⚠️  TTS enabled (kokoro backend) but kokoro-onnx not installed.\n"
-                "   Install with: pip install kokoro-onnx soundfile\n"
-                "   Download model from: https://github.com/nazarialice/kokoro-onnx"
+                "⚠️  kokoro-onnx not installed; falling back to pyttsx3 TTS.\n"
+                "   To use kokoro: pip install kokoro-onnx soundfile\n"
+                "   Download model+voice from: https://github.com/nazarialice/kokoro-onnx"
             )
+            self._fallback_to_pyttsx3()
             return
 
         model_path = KOKORO_MODEL_PATH
         voice_path = KOKORO_VOICE_PATH
 
         if not model_path or not Path(model_path).exists():
-            self.enabled = False
             print(
-                "⚠️  TTS enabled (kokoro backend) but KOKORO_MODEL_PATH not set or file missing.\n"
+                "⚠️  KOKORO_MODEL_PATH not set or file missing; falling back to pyttsx3 TTS.\n"
                 f"   Set KOKORO_MODEL_PATH in config.py to a kokoro-v1.0.onnx file.\n"
                 "   Download from: https://github.com/nazarialice/kokoro-onnx/releases"
             )
+            self._fallback_to_pyttsx3()
             return
 
         if not voice_path or not Path(voice_path).exists():
-            self.enabled = False
             print(
-                "⚠️  TTS enabled (kokoro backend) but KOKORO_VOICE_PATH not set or file missing.\n"
+                "⚠️  KOKORO_VOICE_PATH not set or file missing; falling back to pyttsx3 TTS.\n"
                 f"   Set KOKORO_VOICE_PATH in config.py to a voice .bin/.pt file.\n"
                 "   Download from: https://github.com/nazarialice/kokoro-onnx/tree/main/voices"
             )
+            self._fallback_to_pyttsx3()
             return
 
         try:
             self._kokoro = KModel(model_path, voice_path)
             print(f"✅ Kokoro TTS initialized: model={model_path}, voice={voice_path}")
         except Exception as exc:
+            print(f"⚠️  kokoro initialization failed ({exc}); falling back to pyttsx3 TTS.")
+            self._fallback_to_pyttsx3()
+
+    def _fallback_to_pyttsx3(self) -> None:
+        """Fall back to pyttsx3 backend when kokoro is unavailable."""
+        try:
+            import pyttsx3  # type: ignore
+            self.backend = "pyttsx3"
+            self._pyttsx3 = pyttsx3
+            print("✅ Fallback TTS (pyttsx3) ready.")
+        except ImportError:
             self.enabled = False
-            print(f"⚠️  TTS kokoro backend failed to initialize: {exc}")
+            print("⚠️  pyttsx3 not installed either; TTS disabled. No audio will be generated.")
 
     def _synthesize_kokoro(self, text: str, output_path: Path, voice: str | None) -> Path | None:
         """Synthesize using kokoro-onnx (high-quality local TTS, works on Linux without GPU)."""
