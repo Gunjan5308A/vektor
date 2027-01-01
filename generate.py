@@ -55,6 +55,7 @@ from pipeline.code_writer import (
     code_writer_llm,
     code_writer_llm_with_render,
     generate_storyboard_custom,
+    reload_component_params,
     _review_explanation_quality,
     _estimate_duration,
     _call_llm,
@@ -151,7 +152,11 @@ Decide: should this use an existing component from the list above, or does it ne
 
     route_response = route_chain.invoke({"text": route_input})
     route = str(route_response.content).strip().lower()
-    return route
+    if "storyboard" in route:
+        return "storyboard"
+    if "code" in route:
+        return "code"
+    return "storyboard"
 
 
 def _regenerate_storyboard_with_strict_instructions(
@@ -223,6 +228,7 @@ def storyboard_tool(plan_text: str, component_hint: str | None = None) -> dict:
     Receives: plan + component catalog. NOT design docs.
     Returns: storyboard dict {title, scenes, total_time}.
     """
+    reload_component_params()
     storyboard = generate_storyboard_custom(plan_text, component_hint=component_hint)
 
     # Validate scenes use actual plan content, not generic placeholders.
@@ -260,9 +266,11 @@ def storyboard_tool(plan_text: str, component_hint: str | None = None) -> dict:
             if not isinstance(scene, dict):
                 continue
             if all(k in scene for k in ("component", "params", "duration", "narration")):
-                corrected_params, _ = _validate_scene_params(
+                corrected_params, had_missing = _validate_scene_params(
                     scene["component"], scene.get("params", {})
                 )
+                if had_missing or _has_placeholder_params(corrected_params):
+                    continue
                 duration = float(scene["duration"])
                 narration = scene["narration"]
                 estimated = _estimate_duration(narration)

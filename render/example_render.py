@@ -124,7 +124,13 @@ def merge_videos_ffmpeg(input_files: list[Path], output_path: Path = SCENE_DIR /
 
 
 def concatenate_audio(audio_files: list[Path], output_path: Path) -> Path:
-    """Concatenate MP3 audio files into a single file using ffmpeg concat."""
+    """Concatenate audio files into a single MP3 file using ffmpeg concat.
+
+    Re-encodes to MP3 (-c:a libmp3lame) so it works regardless of whether the
+    inputs are MP3 or WAV/PCM (e.g. from the pyttsx3 TTS backend). Using
+    -c copy fails because the concat demuxer requires all inputs to share the
+    same codec, and WAV/PCM inputs cannot be copied as MP3.
+    """
     if not audio_files:
         raise ValueError("No audio files to concatenate.")
 
@@ -141,7 +147,8 @@ def concatenate_audio(audio_files: list[Path], output_path: Path) -> Path:
         "-f", "concat",
         "-safe", "0",
         "-i", str(list_file),
-        "-c", "copy",
+        "-c:a", "libmp3lame",
+        "-q:a", "4",
         out_str,
     ]
 

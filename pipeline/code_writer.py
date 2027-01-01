@@ -352,7 +352,12 @@ _FALLBACK_SCENES = [
 
 def _fallback_result() -> dict:
     """Return the hardcoded neural_network fallback result."""
-    return {"template": _FALLBACK_CODE, "docs": _FALLBACK_DOCS}
+    return {
+        "template": _FALLBACK_CODE,
+        "docs": _FALLBACK_DOCS,
+        "review_passed": False,
+        "render_passed": False,
+    }
 
 
 def _review_failed(review_text: str) -> bool:
