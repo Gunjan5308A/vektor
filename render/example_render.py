@@ -234,9 +234,10 @@ def main(argv: list[str] | None = None) -> int:
     for i, scene_def in enumerate(scenes, 1):
         comp_name = scene_def.get("component")
         params = scene_def.get("params", {})
+        seconds = float(scene_def.get("duration", 5.0))
         print(f"[{i}/{len(scenes)}] Rendering {comp_name}...")
 
-        result = render_scene(comp_name, params)
+        result = render_scene(comp_name, params, seconds=seconds)
         if result is not None:
             rendered_files.append(result)
             print(f"   ✅ Saved as {result.name}")

@@ -714,6 +714,7 @@ class PlannerAgent:
             out.write_text(json.dumps(storyboard, indent=2))
             if self.verbose:
                 final_duration = sum(s.get("duration", 3.0) for s in storyboard.get("scenes", []))
+                storyboard["total_time"] = final_duration
                 print(f"   ✅ Adjusted video length to {final_duration:.1f}s")
 
         # 6. Missing components — generate + register any not in the registry.
